@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Servertest jaarspel</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#1a9fb0;color:#12333f;font:600 18px/1.4 system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:16px}
+main{background:#fff;border-radius:20px;padding:24px;width:100%;max-width:560px}
+h1{margin:0 0 8px;font-size:28px}
+button,input{font:inherit;width:100%;min-height:52px;border-radius:14px;padding:8px 14px;margin-top:12px}
+button{border:0;background:#c93420;color:#fff;font-weight:800;cursor:pointer}
+button.b{background:#12333f}
+input{border:2px solid #6fa9ae}
+#code{font-size:64px;letter-spacing:.12em;font-weight:800;text-align:center}
+#link{overflow-wrap:anywhere;text-align:center}
+#fout{color:#a92a16}
+li.uit{opacity:.5}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Servertest</h1>
+<div id="kies"><p>Open deze pagina op een groot scherm en op een telefoon.</p><button id="bord">Dit is het bord</button><button id="tel" class="b">Dit is een telefoon</button></div>
+<div id="b" hidden><p>Doe mee met deze code:</p><div id="code"></div><p id="link"></p><p id="aantal"></p><ol id="lijst"></ol><button id="stop" class="b">Kamer sluiten</button></div>
+<form id="m" hidden><input id="kc" aria-label="Spelcode" placeholder="Spelcode" maxlength="5" autocapitalize="characters" autocomplete="off"><input id="naam" aria-label="Voornaam" placeholder="Voornaam" maxlength="12" autocomplete="off"><button>Meedoen</button></form>
+<div id="t" hidden><p id="scherm">Je doet mee! Kijk op het bord.</p><button id="gooi">Gooi</button></div>
+<p id="fout" role="alert"></p>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script src="config.js"></script>
+<script src="verbinding.js"></script>
+<script>
+const $ = i => document.getElementById(i);
+const toon = i => { for (const x of ['kies', 'b', 'm', 't']) $(x).hidden = x !== i; };
+const uitleg = e => {
+  const s = String(e && (e.code || e.message) || e);
+  if (/operation-not-allowed|configuration-not-found|admin-restricted/.test(s)) return 'Anoniem inloggen staat nog uit in Firebase (stap 3).';
+  if (/permission.denied/i.test(s)) return 'De regels in Firebase kloppen nog niet (stap 2).';
+  if (/api-key/.test(s)) return 'De apiKey in config.js klopt niet (stap 4).';
+  return e && e.message || s;
+};
+const probeer = async f => { $('fout').textContent = ''; try { await f(); } catch (e) { $('fout').textContent = uitleg(e); } };
+$('bord').onclick = () => probeer(async () => {
+  const worp = {}; let lijst = [];
+  const teken = () => {
+    $('aantal').textContent = lijst.length + (lijst.length === 1 ? ' speler' : ' spelers');
+    $('lijst').replaceChildren(...lijst.map(p => { const li = document.createElement('li'); li.textContent = p.naam + (worp[p.id] ? ' gooide ' + worp[p.id] : '') + (p.online ? '' : ' (weg)'); li.className = p.online ? '' : 'uit'; return li; }));
+  };
+  const k = await Kamer.maak({ opSpelers: l => { lijst = l; teken(); }, opBericht: (p, soort) => {
+    if (soort !== 'gooi') return;
+    worp[p.id] = 1 + Math.floor(Math.random() * 6); teken(); k.toonAan(p.id, { tekst: 'Je gooide ' + worp[p.id] + '. De server werkt!' });
+  } });
+  $('code').textContent = k.code; $('link').textContent = k.link; toon('b');
+  $('stop').onclick = () => probeer(async () => { await k.stop(); toon('kies'); });
+});
+const telefoon = () => { $('kc').value = Kamer.codeUitLink(); toon('m'); };
+$('tel').onclick = telefoon;
+if (Kamer.codeUitLink()) telefoon();
+$('m').onsubmit = e => { e.preventDefault(); probeer(async () => {
+  const t = await Kamer.doeMee($('kc').value, { naam: $('naam').value, opScherm: o => { $('scherm').textContent = o.tekst; }, opEinde: () => { toon('kies'); $('fout').textContent = 'Het spel is gestopt.'; } });
+  toon('t'); $('gooi').onclick = () => probeer(() => t.stuur('gooi'));
+}); };
+</script>
+</body>
+</html>
